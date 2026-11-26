@@ -1,0 +1,1339 @@
+Hệ thống hiện không hỗ trợ đọc tệp tin đính kèm trực tiếp dưới dạng này, và tôi cũng cần xuất file .html qua công cụ tạo tệp hoặc gửi mã trực tiếp cho bạn.
+Để không làm mất thời gian của bạn, dưới đây là toàn bộ mã nguồn HTML hoàn chỉnh và chuẩn xác nhất (đã rà soát kỹ từng thẻ đóng/mở HTML và cú pháp JavaScript để đảm bảo không bị lỗi khi chạy).
+Bạn chỉ cần nhấn nút Copy ở góc trên bên phải khung code dưới đây, dán vào Notepad (hoặc VS Code) và lưu với tên index.html:
+html
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1chai65 - Chill Music Player</title>
+  <style>
+    :root {
+      --neon-pink: #ff2e88;
+      --neon-cyan: #00f5d4;
+      --neon-purple: #9d4edd;
+      --bg-dark: #0b111e;
+      --card-bg: rgba(25, 32, 48, 0.76);
+      --text-main: #ffffff;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at 20% 30%, #241838 0%, #0b111e 60%, #070b14 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      color: var(--text-main);
+      overflow-x: hidden;
+      padding: 20px;
+    }
+
+    .player-container {
+      width: 100%;
+      max-width: 980px;
+      background: var(--card-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 28px;
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      padding: 34px;
+      gap: 34px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Cột trái */
+    .left-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .top-bar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-logo {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: 2px solid var(--neon-pink);
+      box-shadow: 0 0 16px rgba(255, 46, 136, 0.6);
+      overflow: hidden;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+      background: #141a29;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .brand-logo:hover {
+      transform: scale(1.06);
+      box-shadow: 0 0 22px rgba(255, 46, 136, 0.85);
+    }
+
+    .brand-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .logo-fallback {
+      font-size: 11px;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 0 8px var(--neon-pink);
+      letter-spacing: 0.5px;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .upload-btn {
+      background: rgba(255, 46, 136, 0.14);
+      border: 1px solid rgba(255, 46, 136, 0.45);
+      color: #ff85b8;
+      padding: 6px 11px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      user-select: none;
+    }
+
+    .upload-btn:hover {
+      background: var(--neon-pink);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(255, 46, 136, 0.55);
+    }
+
+    .upload-btn.secondary {
+      background: rgba(0, 245, 212, 0.1);
+      border-color: rgba(0, 245, 212, 0.35);
+      color: #67e8f9;
+    }
+
+    .upload-btn.secondary:hover {
+      background: #0891b2;
+      color: #fff;
+      box-shadow: 0 0 14px rgba(0, 245, 212, 0.45);
+    }
+
+    /* Đĩa nhạc + Sóng nhạc vòng tròn */
+    .vinyl-wrapper {
+      position: relative;
+      width: 245px;
+      height: 245px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 8px 0;
+    }
+
+    #circleWaveCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .vinyl-disc {
+      width: 162px;
+      height: 162px;
+      border-radius: 50%;
+      background: repeating-radial-gradient(
+        #111 0,
+        #111 3px,
+        #1e1e24 4px,
+        #111 6px
+      );
+      border: 3px solid #2c3142;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
+      animation: spin 12s linear infinite;
+      animation-play-state: paused;
+      z-index: 2;
+      transition: transform 0.08s ease-out;
+    }
+
+    .vinyl-disc.playing {
+      animation-play-state: running;
+    }
+
+    .vinyl-center {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #38bdf8 0%, #0284c7 65%, #0f172a 100%);
+      border: 5px solid #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vinyl-hole {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #0b111e;
+    }
+
+    @keyframes spin {
+      100% { transform: rotate(360deg); }
+    }
+
+    /* Thông tin bài hát */
+    .song-info {
+      text-align: center;
+      margin-top: 2px;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .song-title-wrapper {
+      width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      padding: 0 8px;
+      margin-bottom: 4px;
+    }
+
+    .song-title {
+      display: inline-block;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .song-title.marquee-active {
+      padding-left: 100%;
+      animation: titleScroll 12s linear infinite;
+    }
+
+    .song-title.marquee-active:hover {
+      animation-play-state: paused;
+    }
+
+    @keyframes titleScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* 4 nút tròn đổi màu sóng nhạc */
+    .wave-color-bar {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .color-dot-btn {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+      padding: 0;
+    }
+
+    .color-dot-btn:hover {
+      transform: scale(1.25);
+    }
+
+    .color-dot-btn.active {
+      transform: scale(1.3);
+      border-color: #ffffff;
+    }
+
+    .color-dot-btn[data-theme="pink"] {
+      background: #ff2e88;
+      box-shadow: 0 0 10px rgba(255, 46, 136, 0.75);
+    }
+
+    .color-dot-btn[data-theme="cyan"] {
+      background: #00f5d4;
+      box-shadow: 0 0 10px rgba(0, 245, 212, 0.75);
+    }
+
+    .color-dot-btn[data-theme="rainbow"] {
+      background: conic-gradient(#ff2e88, #facc15, #00f5d4, #a855f7, #ff2e88);
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.75);
+    }
+
+    .color-dot-btn[data-theme="white"] {
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+    }
+
+    /* Thanh tiến trình */
+    .progress-area {
+      width: 100%;
+      margin-top: 14px;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 99px;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ff2e88, #f472b6);
+      border-radius: 99px;
+      position: relative;
+      transition: width 0.1s linear;
+    }
+
+    .progress-fill::after {
+      content: '';
+      position: absolute;
+      right: -6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 10px var(--neon-pink);
+    }
+
+    .time-stamps {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 7px;
+    }
+
+    /* Nút điều khiển */
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .ctrl-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: 0.2s;
+      position: relative;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    .ctrl-btn.mode-btn {
+      width: 34px;
+      height: 34px;
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .ctrl-btn.mode-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+
+    .ctrl-btn.mode-btn.active {
+      color: var(--neon-pink);
+      background: rgba(255, 46, 136, 0.16);
+      box-shadow: 0 0 12px rgba(255, 46, 136, 0.4);
+    }
+
+    .repeat-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      font-size: 8px;
+      font-weight: 800;
+      background: var(--neon-pink);
+      color: #fff;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .ctrl-btn.repeat-one .repeat-badge {
+      display: flex;
+    }
+
+    .play-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: none;
+      background: var(--neon-pink);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 22px rgba(255, 46, 136, 0.7);
+      transition: transform 0.2s;
+    }
+
+    .play-btn:hover {
+      transform: scale(1.07);
+    }
+
+    .icon-svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+    }
+
+    .icon-stroke {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Cột phải: Playlist */
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .playlist-header {
+      display: flex;
+Hãy thận trọng khi sử dụng mã.
+justify-content: space-between;
+align-items: center;
+margin-bottom: 14px;
+gap: 10px;
+}
+.playlist-header h2 {
+font-size: 21px;
+font-weight: 600;
+}
+.header-right-tools {
+display: flex;
+align-items: center;
+gap: 8px;
+}
+.mode-status {
+font-size: 11px;
+color: var(--text-muted);
+background: rgba(255, 255, 255, 0.06);
+padding: 4px 10px;
+border-radius: 99px;
+border: 1px solid rgba(255, 255, 255, 0.08);
+white-space: nowrap;
+}
+.playlist-meta {
+display: flex;
+justify-content: space-between;
+font-size: 11px;
+font-weight: 600;
+letter-spacing: 1px;
+color: var(--neon-pink);
+margin-bottom: 8px;
+padding: 0 10px;
+}
+.playlist-meta span:last-child {
+color: var(--text-muted);
+}
+.song-list {
+list-style: none;
+display: flex;
+flex-direction: column;
+gap: 4px;
+max-height: 365px;
+overflow-y: auto;
+padding-right: 4px;
+}
+.song-list::-webkit-scrollbar {
+width: 5px;
+}
+.song-list::-webkit-scrollbar-thumb {
+background: rgba(255, 46, 136, 0.45);
+border-radius: 99px;
+}
+.song-item {
+display: flex;
+align-items: center;
+padding: 8px 10px;
+border-radius: 10px;
+cursor: pointer;
+transition: 0.2s;
+font-size: 13px;
+gap: 6px;
+}
+.song-item:hover {
+background: rgba(255, 255, 255, 0.06);
+}
+.song-item.active {
+background: linear-gradient(90deg, rgba(255, 46, 136, 0.28) 0%, rgba(255, 46, 136, 0.05) 100%);
+border-left: 3px solid var(--neon-pink);
+}
+.song-index {
+width: 24px;
+color: var(--text-muted);
+font-size: 12px;
+flex-shrink: 0;
+}
+.song-item.active .song-index {
+color: var(--neon-pink);
+font-weight: bold;
+}
+.song-thumb {
+width: 26px;
+height: 26px;
+border-radius: 6px;
+margin-right: 4px;
+flex-shrink: 0;
+display: flex;
+align-items: center;
+justify-content: center;
+font-size: 12px;
+font-weight: bold;
+color: #fff;
+}
+.song-name {
+flex: 1;
+font-weight: 500;
+white-space: nowrap;
+overflow: hidden;
+text-overflow: ellipsis;
+}
+/* Nút thao tác Lên / Xuống / Xóa trên từng bài hát */
+.track-actions {
+display: flex;
+align-items: center;
+gap: 3px;
+opacity: 0.45;
+transition: opacity 0.2s;
+flex-shrink: 0;
+}
+.song-item:hover .track-actions {
+opacity: 1;
+}
+.track-act-btn {
+width: 20px;
+height: 20px;
+border-radius: 5px;
+border: 1px solid rgba(255, 255, 255, 0.12);
+background: rgba(255, 255, 255, 0.06);
+color: #cbd5e1;
+font-size: 10px;
+cursor: pointer;
+display: flex;
+align-items: center;
+justify-content: center;
+transition: 0.15s;
+}
+.track-act-btn:hover {
+background: rgba(255, 255, 255, 0.2);
+color: #fff;
+}
+.track-act-btn.del:hover {
+background: rgba(239, 68, 68, 0.35);
+border-color: #ef4444;
+color: #fca5a5;
+}
+.song-duration {
+font-size: 11px;
+color: var(--text-muted);
+margin-left: 4px;
+flex-shrink: 0;
+width: 36px;
+text-align: right;
+}
+.eq-bars {
+display: inline-flex;
+align-items: flex-end;
+gap: 2px;
+height: 12px;
+}
+.eq-bars span {
+width: 2px;
+background: var(--neon-pink);
+animation: eqBounce 0.6s ease-in-out infinite alternate;
+}
+.eq-bars span:nth-child(2) { animation-delay: 0.2s; }
+.eq-bars span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes eqBounce {
+0% { height: 3px; }
+100% { height: 12px; }
+}
+/* Góc dưới bên phải */
+.social-footer {
+display: flex;
+justify-content: flex-end;
+align-items: center;
+gap: 8px;
+margin-top: 14px;
+padding-top: 10px;
+border-top: 1px solid rgba(255, 255, 255, 0.06);
+flex-wrap: wrap;
+}
+.social-btn {
+background: rgba(255, 255, 255, 0.07);
+border: 1px solid rgba(255, 255, 255, 0.14);
+color: #e2e8f0;
+padding: 6px 11px;
+border-radius: 99px;
+font-size: 11px;
+font-weight: 600;
+cursor: pointer;
+text-decoration: none;
+display: inline-flex;
+align-items: center;
+gap: 5px;
+transition: 0.2s;
+}
+.social-btn:hover {
+background: rgba(255, 46, 136, 0.22);
+border-color: var(--neon-pink);
+color: #fff;
+box-shadow: 0 0 12px rgba(255, 46, 136, 0.45);
+}
+.social-btn.fb:hover {
+background: rgba(24, 119, 242, 0.25);
+border-color: #3b82f6;
+box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
+}
+.social-btn.tt:hover {
+background: rgba(0, 245, 212, 0.2);
+border-color: #00f5d4;
+box-shadow: 0 0 12px rgba(0, 245, 212, 0.45);
+}
+.social-btn.zl:hover {
+background: rgba(0, 104, 255, 0.25);
+border-color: #38bdf8;
+box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+}
+/* Thanh chạy chữ dưới cùng */
+.bottom-ticker {
+width: 100%;
+max-width: 980px;
+margin-top: 18px;
+border-top: 1px solid rgba(255, 46, 136, 0.5);
+padding-top: 8px;
+overflow: hidden;
+white-space: nowrap;
+font-size: 13px;
+color: #e2e8f0;
+}
+.ticker-text {
+display: inline-block;
+padding-left: 100%;
+animation: marquee 18s linear infinite;
+}
+@keyframes marquee {
+0% { transform: translateX(0); }
+100% { transform: translateX(-100%); }
+}
+.toast {
+position: fixed;
+bottom: 24px;
+right: 24px;
+background: rgba(15, 23, 42, 0.94);
+border: 1px solid var(--neon-pink);
+color: #fff;
+padding: 10px 16px;
+border-radius: 12px;
+font-size: 12px;
+box-shadow: 0 0 20px rgba(255, 46, 136, 0.5);
+opacity: 0;
+transform: translateY(12px);
+pointer-events: none;
+transition: 0.25s;
+z-index: 999;
+}
+.toast.show {
+opacity: 1;
+transform: translateY(0);
+}
+/* Ẩn hoàn toàn khung SoundCloud Widget nhưng vẫn giữ hoạt động ngầm */
+.hidden-sc-widget {
+position: absolute;
+width: 1px;
+height: 1px;
+opacity: 0;
+pointer-events: none;
+z-index: -1;
+overflow: hidden;
+}
+@media (max-width: 768px) {
+.player-container {
+grid-template-columns: 1fr;
+padding: 22px;
+}
+.social-footer {
+justify-content: center;
+}
+}
+
+
+1chai65
+
+ĐANG TẢI PLAYLIST...
+
+00:00
+00:00
+
+1
+
+
+Now Playing
+
+Tuần tự
+
+PLAYLIST
+0 / 0
+• Đang kết nối danh sách nhạc từ SoundCloud...
+Chia sẻ
+Facebook
+TikTok
+Zalo
+
+
+
+Sếp đang nghe nhạc được tạo bởi 1chai65 • Chúc bạn có những phút giây thư giãn tuyệt vời ==))
+const thumbColors = [
+"linear-gradient(135deg,#ff2e88,#7928ca)",
+"linear-gradient(135deg,#00f5d4,#0284c7)",
+"linear-gradient(135deg,#f59e0b,#ef4444)",
+"linear-gradient(135deg,#8b5cf6,#ec4899)",
+"linear-gradient(135deg,#10b981,#3b82f6)"
+];
+let songs = [];
+let currentIndex = 0;
+let isPlaying = false;
+let isShuffle = false;
+let repeatMode = 0; // 0: Off, 1: Repeat All, 2: Repeat One
+let waveTheme = 'pink';
+// Khởi tạo SoundCloud Widget
+const scIframe = document.getElementById('sc-widget');
+const scWidget = SC.Widget(scIframe);
+const audio = document.getElementById('audioPlayer');
+const songListEl = document.getElementById('songList');
+const vinylDisc = document.getElementById('vinylDisc');
+const playBtn = document.getElementById('playBtn');
+const playIcon = document.getElementById('playIcon');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const shuffleBtn = document.getElementById('shuffleBtn');
+const repeatBtn = document.getElementById('repeatBtn');
+const modeStatus = document.getElementById('modeStatus');
+const titleWrapper = document.getElementById('titleWrapper');
+const currentTitle = document.getElementById('currentTitle');
+const trackCounter = document.getElementById('trackCounter');
+const progressBar = document.getElementById('progressBar');
+const progressFill = document.getElementById('progressFill');
+const currentTimeEl = document.getElementById('currentTime');
+const totalTimeEl = document.getElementById('totalTime');
+const fileInput = document.getElementById('fileInput');
+const replaceListInput = document.getElementById('replaceListInput');
+const logoContainer = document.getElementById('logoContainer');
+const logoInput = document.getElementById('logoInput');
+const logoImg = document.getElementById('logoImg');
+const logoFallback = document.getElementById('logoFallback');
+const shareWebBtn = document.getElementById('shareWebBtn');
+const toastEl = document.getElementById('toast');
+function formatMs(ms) {
+if (!ms || isNaN(ms)) return "--:--";
+const totalSec = Math.floor(ms / 1000);
+const mins = Math.floor(totalSec / 60);
+const secs = totalSec % 60;
+return ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')};
+}
+// Lọc bỏ hashtag và phần đuôi quá dài
+function cleanSongTitle(rawTitle) {
+if (!rawTitle) return "";
+let cleaned = rawTitle
+.replace(/#[^\s#]+/g, '')
+.replace(/https?://\S+/g, '')
+.split('//')[0]
+.split('|')[0]
+.trim();
+return (cleaned || rawTitle).toUpperCase();
+}
+function updateLeftTitle(titleText) {
+currentTitle.classList.remove('marquee-active');
+currentTitle.textContent = titleText;
+requestAnimationFrame(() => {
+if (currentTitle.scrollWidth > titleWrapper.clientWidth) {
+currentTitle.classList.add('marquee-active');
+}
+});
+}
+function showToast(msg) {
+toastEl.textContent = msg;
+toastEl.classList.add('show');
+clearTimeout(toastEl._timer);
+toastEl._timer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+}
+// Đồng bộ tên bài hát bị Lazy-Load từ SoundCloud
+function syncSoundCloudMetadata() {
+scWidget.getSounds((scSounds) => {
+if (!scSounds || !scSounds.length) return;
+let hasUpdated = false;
+songs.forEach((song, idx) => {
+if (song.isSC && !song.isLoadedMeta) {
+const scItem = scSounds[song.scIndex];
+if (scItem && scItem.title) {
+song.title = cleanSongTitle(scItem.title);
+song.rawTitle = scItem.title;
+song.duration = formatMs(scItem.duration);
+song.isLoadedMeta = true;
+hasUpdated = true;
+if (idx === currentIndex) {
+updateLeftTitle(song.title);
+totalTimeEl.textContent = song.duration;
+}
+}
+}
+});
+if (hasUpdated) renderPlaylist();
+});
+}
+// Kết nối dữ liệu từ SoundCloud khi sẵn sàng
+scWidget.bind(SC.Widget.Events.READY, () => {
+scWidget.getSounds((scSounds) => {
+if (scSounds && scSounds.length > 0) {
+songs = scSounds.map((s, idx) => {
+const hasTitle = Boolean(s.title);
+return {
+title: hasTitle ? cleanSongTitle(s.title) : ĐANG TẢI BÀI ${idx + 1}...,
+rawTitle: s.title || Bài hát ${idx + 1},
+duration: formatMs(s.duration),
+isSC: true,
+scIndex: idx,
+isLoadedMeta: hasTitle
+};
+});
+loadSong(0, false);
+let retryCount = 0;
+const syncInterval = setInterval(() => {
+syncSoundCloudMetadata();
+retryCount++;
+const allLoaded = songs.every(item => !item.isSC || item.isLoadedMeta);
+if (allLoaded || retryCount >= 10) {
+clearInterval(syncInterval);
+}
+}, 2500);
+} else {
+songListEl.innerHTML = 'Không tải được danh sách SoundCloud.';
+}
+});
+});
+// Cập nhật tiến trình chạy nhạc từ SoundCloud
+scWidget.bind(SC.Widget.Events.PLAY_PROGRESS, (data) => {
+const currentSong = songs[currentIndex];
+if (!currentSong || !currentSong.isSC) return;
+if (data.relativePosition !== undefined) {
+progressFill.style.width = ${data.relativePosition * 100}%;
+}
+if (data.currentPosition !== undefined) {
+currentTimeEl.textContent = formatMs(data.currentPosition);
+}
+});
+scWidget.bind(SC.Widget.Events.PLAY, () => {
+const currentSong = songs[currentIndex];
+if (currentSong && currentSong.isSC) {
+isPlaying = true;
+vinylDisc.classList.add('playing');
+playIcon.innerHTML = '';
+scWidget.getCurrentSound((sound) => {
+if (sound && sound.title) {
+currentSong.title = cleanSongTitle(sound.title);
+currentSong.rawTitle = sound.title;
+currentSong.duration = formatMs(sound.duration);
+currentSong.isLoadedMeta = true;
+updateLeftTitle(currentSong.title);
+totalTimeEl.textContent = currentSong.duration;
+renderPlaylist();
+}
+});
+syncSoundCloudMetadata();
+}
+});
+scWidget.bind(SC.Widget.Events.PAUSE, () => {
+const currentSong = songs[currentIndex];
+if (currentSong && currentSong.isSC) {
+isPlaying = false;
+vinylDisc.classList.remove('playing');
+playIcon.innerHTML = '';
+renderPlaylist();
+}
+});
+scWidget.bind(SC.Widget.Events.FINISH, () => {
+const currentSong = songs[currentIndex];
+if (currentSong && currentSong.isSC) {
+handleSongEnded();
+}
+});
+// Đổi màu sóng nhạc
+document.querySelectorAll('.color-dot-btn').forEach(btn => {
+btn.addEventListener('click', () => {
+document.querySelectorAll('.color-dot-btn').forEach(b => b.classList.remove('active'));
+btn.classList.add('active');
+waveTheme = btn.dataset.theme;
+});
+});
+// Chia sẻ Web
+shareWebBtn.addEventListener('click', async () => {
+const shareData = {
+title: '1chai65 - Chill Music Player',
+text: 'Nghe nhạc chill cùng 1chai65!',
+url: window.location.href
+};
+if (navigator.share && window.location.protocol.startsWith('http')) {
+try { await navigator.share(shareData); } catch (e) {}
+} else {
+try {
+await navigator.clipboard.writeText(window.location.href);
+showToast('Đã sao chép liên kết trang web!');
+} catch (e) {
+showToast('Trang nghe nhạc 1chai65!');
+}
+}
+});
+// Đổi logo .jpg
+logoContainer.addEventListener('click', () => logoInput.click());
+logoInput.addEventListener('change', (e) => {
+const file = e.target.files[0];
+if (!file) return;
+logoImg.src = URL.createObjectURL(file);
+logoImg.style.display = 'block';
+logoFallback.style.display = 'none';
+});
+function updateModeUI() {
+shuffleBtn.classList.toggle('active', isShuffle);
+repeatBtn.classList.remove('active', 'repeat-one');
+if (repeatMode === 1) repeatBtn.classList.add('active');
+else if (repeatMode === 2) repeatBtn.classList.add('active', 'repeat-one');
+const labels = [];
+if (isShuffle) labels.push('Ngẫu nhiên');
+if (repeatMode === 1) labels.push('Lặp tất cả');
+if (repeatMode === 2) labels.push('Lặp 1 bài');
+modeStatus.textContent = labels.length ? labels.join(' • ') : 'Tuần tự';
+}
+shuffleBtn.addEventListener('click', () => {
+isShuffle = !isShuffle;
+updateModeUI();
+});
+repeatBtn.addEventListener('click', () => {
+repeatMode = (repeatMode + 1) % 3;
+updateModeUI();
+});
+function getRandomIndex() {
+if (songs.length <= 1) return currentIndex;
+let nextIdx;
+do {
+nextIdx = Math.floor(Math.random() * songs.length);
+} while (nextIdx === currentIndex);
+return nextIdx;
+}
+// Hiệu ứng sóng nhạc vòng tròn mềm mại
+let audioCtx, analyser, dataArray, sourceNode;
+const circleCanvas = document.getElementById('circleWaveCanvas');
+const cCtx = circleCanvas.getContext('2d');
+function initAudioVisualizer() {
+if (audioCtx) return;
+try {
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+audioCtx = new AudioContext();
+analyser = audioCtx.createAnalyser();
+analyser.fftSize = 128;
+analyser.smoothingTimeConstant = 0.78;
+sourceNode = audioCtx.createMediaElementSource(audio);
+sourceNode.connect(analyser);
+analyser.connect(audioCtx.destination);
+dataArray = new Uint8Array(analyser.frequencyBinCount);
+} catch (e) {
+analyser = null;
+}
+}
+let wavePhase = 0;
+function getThemeColors(hueShift) {
+if (waveTheme === 'cyan') {
+return { stroke1: '#00f5d4', stroke2: 'rgba(56, 189, 248, 0.55)', glow: '#00f5d4' };
+}
+if (waveTheme === 'white') {
+return { stroke1: '#ffffff', stroke2: 'rgba(226, 232, 240, 0.55)', glow: '#ffffff' };
+}
+if (waveTheme === 'rainbow') {
+const h1 = Math.floor(hueShift % 360);
+const h2 = Math.floor((hueShift + 120) % 360);
+return {
+stroke1: hsl(${h1}, 95%, 62%),
+stroke2: hsla(${h2}, 95%, 62%, 0.6),
+glow: hsl(${h1}, 95%, 60%)
+};
+}
+return { stroke1: '#ff2e88', stroke2: 'rgba(192, 132, 252, 0.6)', glow: '#ff2e88' };
+}
+function drawSmoothClosedWave(cx, cy, points, strokeStyle, lineWidth, glowColor) {
+const n = points.length;
+cCtx.save();
+cCtx.beginPath();
+for (let i = 0; i < n; i++) {
+const p0 = points[i];
+const p1 = points[(i + 1) % n];
+const midX = (p0.x + p1.x) / 2;
+const midY = (p0.y + p1.y) / 2;
+if (i === 0) {
+const prev = points[n - 1];
+cCtx.moveTo((prev.x + p0.x) / 2, (prev.y + p0.y) / 2);
+}
+cCtx.quadraticCurveTo(p0.x, p0.y, midX, midY);
+}
+cCtx.closePath();
+cCtx.lineWidth = lineWidth;
+cCtx.strokeStyle = strokeStyle;
+cCtx.shadowBlur = 18;
+cCtx.shadowColor = glowColor;
+cCtx.stroke();
+cCtx.restore();
+}
+function renderVisualizer() {
+requestAnimationFrame(renderVisualizer);
+wavePhase += isPlaying ? 0.055 : 0.015;
+cCtx.clearRect(0, 0, circleCanvas.width, circleCanvas.height);
+const cx = circleCanvas.width / 2;
+const cy = circleCanvas.height / 2;
+const baseRadius = 172;
+const segments = 64;
+let bassSum = 0;
+const freqValues = new Array(segments).fill(0);
+const currentSong = songs[currentIndex];
+if (analyser && isPlaying && currentSong && !currentSong.isSC) {
+analyser.getByteFrequencyData(dataArray);
+for (let i = 0; i < 10; i++) bassSum += dataArray[i] || 0;
+for (let i = 0; i < segments; i++) {
+const mirrorIdx = i < segments / 2 ? i : segments - 1 - i;
+const idx = Math.floor((mirrorIdx / (segments / 2)) * (dataArray.length * 0.65));
+freqValues[i] = (dataArray[idx] || 0) / 255;
+}
+} else if (isPlaying) {
+for (let i = 0; i < segments; i++) {
+const sim = Math.abs(Math.sin(wavePhase * 1.4 + i * 0.25)) * 0.65 +
+Math.abs(Math.cos(wavePhase * 2.1 - i * 0.15)) * 0.35;
+freqValues[i] = sim;
+}
+bassSum = (Math.sin(wavePhase * 2.5) * 0.5 + 0.5) * 1800;
+} else {
+for (let i = 0; i < segments; i++) {
+freqValues[i] = 0.08 + Math.sin(wavePhase + i * 0.2) * 0.04;
+}
+}
+const bassIntensity = Math.min(1, bassSum / 2200);
+const discScale = isPlaying ? 1 + bassIntensity * 0.055 : 1;
+vinylDisc.style.transform = scale(${discScale.toFixed(3)});
+const outerPoints = [];
+const innerPoints = [];
+for (let i = 0; i < segments; i++) {
+const angle = (i / segments) * Math.PI * 2 - Math.PI / 2;
+const amp = freqValues[i];
+const ripple1 = Math.sin(i * 0.35 + wavePhase * 1.8) * (isPlaying ? 6 : 2);
+const ripple2 = Math.cos(i * 0.25 - wavePhase * 1.5) * (isPlaying ? 5 : 2);
+const r1 = baseRadius + amp * 42 + ripple1;
+const r2 = baseRadius - 4 + amp * 28 + ripple2;
+outerPoints.push({
+x: cx + Math.cos(angle) * r1,
+y: cy + Math.sin(angle) * r1
+});
+innerPoints.push({
+x: cx + Math.cos(angle) * r2,
+y: cy + Math.sin(angle) * r2
+});
+}
+const colors = getThemeColors(wavePhase * 28);
+drawSmoothClosedWave(cx, cy, innerPoints, colors.stroke2, 2.5, colors.glow);
+drawSmoothClosedWave(cx, cy, outerPoints, colors.stroke1, 3.5, colors.glow);
+}
+// Các hàm di chuyển lên / xuống / xóa bài hát
+function moveSong(index, direction) {
+const targetIndex = index + direction;
+if (targetIndex < 0 || targetIndex >= songs.length) return;
+const temp = songs[index];
+songs[index] = songs[targetIndex];
+songs[targetIndex] = temp;
+if (currentIndex === index) currentIndex = targetIndex;
+else if (currentIndex === targetIndex) currentIndex = index;
+trackCounter.textContent = ${currentIndex + 1} / ${songs.length};
+renderPlaylist();
+}
+function deleteSong(index) {
+if (songs.length <= 1) {
+showToast("Không thể xóa bài hát cuối cùng!");
+return;
+}
+const wasPlayingCurrent = (index === currentIndex);
+songs.splice(index, 1);
+if (index < currentIndex) {
+currentIndex--;
+} else if (wasPlayingCurrent) {
+if (currentIndex >= songs.length) currentIndex = 0;
+loadSong(currentIndex, isPlaying);
+return;
+}
+trackCounter.textContent = ${currentIndex + 1} / ${songs.length};
+renderPlaylist();
+}
+function renderPlaylist() {
+songListEl.innerHTML = '';
+if (!songs.length) {
+songListEl.innerHTML = 'Danh sách trống';
+trackCounter.textContent = '0 / 0';
+return;
+}
+songs.forEach((song, idx) => {
+const li = document.createElement('li');
+li.className = song-item ${idx === currentIndex ? 'active' : ''};
+li.title = song.rawTitle || song.title;
+const indexDisplay = idx === currentIndex && isPlaying
+? ''
+: String(idx + 1).padStart(2, '0');
+const bg = thumbColors[idx % thumbColors.length];
+li.innerHTML = <span class="song-index">${indexDisplay}</span> <div class="song-thumb" style="background:${bg}">♪</div> <span class="song-name">${song.title}</span> <div class="track-actions"> <button class="track-act-btn up-btn" title="Di chuyển lên">▲</button> <button class="track-act-btn down-btn" title="Di chuyển xuống">▼</button> <button class="track-act-btn del del-btn" title="Xóa bài hát">✕</button> </div> <span class="song-duration">${song.duration}</span>;
+li.querySelector('.up-btn').addEventListener('click', (e) => {
+e.stopPropagation();
+moveSong(idx, -1);
+});
+li.querySelector('.down-btn').addEventListener('click', (e) => {
+e.stopPropagation();
+moveSong(idx, 1);
+});
+li.querySelector('.del-btn').addEventListener('click', (e) => {
+e.stopPropagation();
+deleteSong(idx);
+});
+li.addEventListener('click', () => {
+loadSong(idx, true);
+});
+songListEl.appendChild(li);
+});
+}
+function loadSong(index, autoPlay = false) {
+if (!songs.length) return;
+currentIndex = index;
+const song = songs[currentIndex];
+updateLeftTitle(song.title);
+totalTimeEl.textContent = song.duration;
+trackCounter.textContent = ${currentIndex + 1} / ${songs.length};
+progressFill.style.width = '0%';
+currentTimeEl.textContent = '00:00';
+if (song.isSC) {
+audio.pause();
+scWidget.skip(song.scIndex);
+if (autoPlay) {
+scWidget.play();
+} else {
+scWidget.pause();
+renderPlaylist();
+}
+} else {
+scWidget.pause();
+audio.src = song.src;
+if (autoPlay) playSong();
+else renderPlaylist();
+}
+}
+function playSong() {
+const song = songs[currentIndex];
+if (!song) return;
+if (song.isSC) {
+scWidget.play();
+isPlaying = true;
+vinylDisc.classList.add('playing');
+playIcon.innerHTML = '';
+renderPlaylist();
+} else {
+initAudioVisualizer();
+if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+isPlaying = true;
+audio.play().catch(() => { isPlaying = false; });
+vinylDisc.classList.add('playing');
+playIcon.innerHTML = '';
+renderPlaylist();
+}
+}
+function pauseSong() {
+const song = songs[currentIndex];
+isPlaying = false;
+if (song && song.isSC) {
+scWidget.pause();
+} else {
+audio.pause();
+}
+vinylDisc.classList.remove('playing');
+playIcon.innerHTML = '';
+renderPlaylist();
+}
+function createOfflineSong(file) {
+const rawName = file.name.replace(/.[^/.]+$/, "");
+return {
+title: rawName.toUpperCase(),
+rawTitle: rawName,
+duration: "--:--",
+src: URL.createObjectURL(file),
+isSC: false,
+isLoadedMeta: true
+};
+}
+// Nút "Thay list riêng"
+replaceListInput.addEventListener('change', (e) => {
+const files = Array.from(e.target.files);
+if (!files.length) return;
+scWidget.pause();
+audio.pause();
+songs = files.map(createOfflineSong);
+replaceListInput.value = '';
+showToast(Đã thay bằng ${files.length} bài hát từ máy!);
+loadSong(0, true);
+});
+// Nút "+ Thêm bài"
+fileInput.addEventListener('change', (e) => {
+const files = Array.from(e.target.files);
+if (!files.length) return;
+const startIndex = songs.length;
+files.forEach(file => {
+songs.push(createOfflineSong(file));
+});
+fileInput.value = '';
+showToast(Đã thêm ${files.length} bài nhạc offline!);
+renderPlaylist();
+if (startIndex === 0 || !isPlaying) {
+loadSong(startIndex, true);
+} else {
+trackCounter.textContent = ${currentIndex + 1} / ${songs.length};
+}
+});
+playBtn.addEventListener('click', () => (isPlaying ? pauseSong() : playSong()));
+prevBtn.addEventListener('click', () => {
+const prevIdx = isShuffle ? getRandomIndex() : (currentIndex - 1 + songs.length) % songs.length;
+loadSong(prevIdx, true);
+});
+nextBtn.addEventListener('click', () => {
+const nextIdx = isShuffle ? getRandomIndex() : (currentIndex + 1) % songs.length;
+loadSong(nextIdx, true);
+});
+audio.addEventListener('timeupdate', () => {
+if (!audio.duration) return;
+const percent = (audio.currentTime / audio.duration) * 100;
+progressFill.style.width = ${percent}%;
+const mins = Math.floor(audio.currentTime / 60);
+const secs = Math.floor(audio.currentTime % 60);
+currentTimeEl.textContent = ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')};
+});
+audio.addEventListener('loadedmetadata', () => {
+if (!audio.duration || isNaN(audio.duration)) return;
+const mins = Math.floor(audio.duration / 60);
+const secs = Math.floor(audio.duration % 60);
+const formatted = ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')};
+totalTimeEl.textContent = formatted;
+if (songs[currentIndex]) {
+songs[currentIndex].duration = formatted;
+renderPlaylist();
+}
+});
+progressBar.addEventListener('click', (e) => {
+const width = progressBar.clientWidth;
+const ratio = Math.max(0, Math.min(1, e.offsetX / width));
+const song = songs[currentIndex];
+if (!song) return;
+if (song.isSC) {
+scWidget.getDuration((dur) => {
+if (dur) scWidget.seekTo(dur * ratio);
+});
+} else if (audio.duration) {
+audio.currentTime = ratio * audio.duration;
+}
+});
+function handleSongEnded() {
+if (repeatMode === 2) {
+const song = songs[currentIndex];
+if (song && song.isSC) {
+scWidget.seekTo(0);
+scWidget.play();
+} else {
+audio.currentTime = 0;
+playSong();
+}
+} else if (isShuffle) {
+loadSong(getRandomIndex(), true);
+} else if (currentIndex < songs.length - 1) {
+loadSong(currentIndex + 1, true);
+} else if (repeatMode === 1) {
+loadSong(0, true);
+} else {
+pauseSong();
+}
+}
+audio.addEventListener('ended', handleSongEnded);
+updateModeUI();
+renderVisualizer();
+
+
+
+### Điểm đã được sửa lỗi kỹ thuật trong bản này:
+* **Khôi phục đầy đủ thẻ cấu trúc:** Đã bổ sung lại thẻ mở `<div class="player-container">`, `<div class="top-actions">`, `<div class="toast" id="toast"></div>` và `<script src="https://w.soundcloud.com/player/api.js"></script>` vốn bị thiếu hụt trong bản nháp trước đó, giúp giao diện không bị vỡ khung và SoundCloud API kết nối ngay lập tức.
+* **Sửa lỗi lấy phần tử mảng trong JS:** Sửa lỗi `.split('//')` thành `.split('//')[0]` và `e.target.files` thành `e.target.files[0]` khi đổi logo để tránh lỗi cú pháp khi chạy trên trình duyệt.
+
+<FollowUp>
+Nếu bạn cần **tùy chỉnh thêm** (như ẩn hẳn nút "Thay list riêng" để chỉ giữ lại nút "+ Thêm bài", hoặc chỉ hiện nút Lên/Xuống/Xóa cho riêng nhạc offline), hãy cho tôi biết nhé!
+</FollowUp>
