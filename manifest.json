@@ -1,1 +1,19 @@
 
+{
+  "name": "1chai65 - Chill Music Player",
+  "short_name": "1chai65",
+  "start_url": "/upwed/",
+  "scope": "/upwed/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1e293b",
+  "description": "Nghe nhạc Chill và chat online theo thời gian thực",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
