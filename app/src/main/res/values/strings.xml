@@ -3,9 +3,9 @@
     <string name="share_title">1chai65 - Chill Music Player</string>
     <string name="share_text">Nghe Nhạc Chill 1 chai 65 ! https://vnthanyeu.github.io/1chai65</string>
     <string name="ticker_text">Sếp đang nghe nhạc được tạo bởi 1chai65 • Chúc bạn có những phút giây thư giãn tuyệt vời ==))</string>
-    <string name="tab_online">Nhạc online</string>
-    <string name="tab_offline">Nhạc offline</string>
-    <string name="tab_chat">Chat online</string>
+    <string name="tab_online">Nhạc</string>
+    <string name="tab_offline">Offline</string>
+    <string name="tab_chat">Chát</string>
     <string name="clear_offline">Xóa nhạc đã lưu</string>
     <string name="clear_offline_confirm_title">Xóa nhạc offline?</string>
     <string name="clear_offline_confirm_msg">Xóa toàn bộ danh sách nhạc offline đã lưu trong ứng dụng?</string>
@@ -14,7 +14,7 @@
     <string name="save">Lưu</string>
     <string name="close">Đóng</string>
     <string name="now_playing">Now Playing</string>
-    <string name="chat_online">Chat online</string>
+    <string name="chat_online">Chát</string>
     <string name="playlist_label">PLAYLIST</string>
     <string name="loading_playlist">Đang kết nối danh sách nhạc từ SoundCloud...</string>
     <string name="loading_error">Không tải được danh sách SoundCloud. Hãy kiểm tra mạng hoặc chuyển sang Nhạc offline.</string>

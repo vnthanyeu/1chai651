@@ -398,9 +398,9 @@ fun SourceActionPills(
 
         val offlineLabel = when {
             state.savedOfflineCount > 0 && state.sourceMode == AudioSourceMode.OFFLINE ->
-                "Nhạc offline (${state.savedOfflineCount}) +"
+                "Offline (${state.savedOfflineCount}) +"
             state.savedOfflineCount > 0 ->
-                "Nhạc offline (${state.savedOfflineCount})"
+                "Offline (${state.savedOfflineCount})"
             else -> stringResource(R.string.tab_offline)
         }
         ActionPillButton(
