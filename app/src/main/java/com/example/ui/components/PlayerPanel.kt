@@ -70,6 +70,7 @@ import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonCyanSoft
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPinkSoft
+import com.example.ui.theme.NeonPurple
 import com.example.ui.theme.NeonViolet
 import com.example.ui.theme.TextMain
 import com.example.ui.theme.TextMuted
@@ -83,6 +84,7 @@ fun PlayerPanel(
     onSelectOnline: () -> Unit,
     onClickOffline: () -> Unit,
     onToggleChat: () -> Unit,
+    onToggleGame: () -> Unit,
     onClearOfflineConfirmed: () -> Unit,
     onSelectWaveTheme: (WaveTheme) -> Unit,
     onToggleShuffle: () -> Unit,
@@ -105,6 +107,7 @@ fun PlayerPanel(
             onSelectOnline = onSelectOnline,
             onClickOffline = onClickOffline,
             onToggleChat = onToggleChat,
+            onToggleGame = onToggleGame,
             onClearOfflineConfirmed = onClearOfflineConfirmed
         )
 
@@ -373,6 +376,7 @@ fun SourceActionPills(
     onSelectOnline: () -> Unit,
     onClickOffline: () -> Unit,
     onToggleChat: () -> Unit,
+    onToggleGame: () -> Unit,
     onClearOfflineConfirmed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -383,14 +387,17 @@ fun SourceActionPills(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val isPlaylistOpen = state.rightViewMode == RightViewMode.PLAYLIST
         val isChatOpen = state.rightViewMode == RightViewMode.CHAT
-        val onlineActive = !isChatOpen && state.sourceMode == AudioSourceMode.ONLINE
-        val offlineActive = !isChatOpen && state.sourceMode == AudioSourceMode.OFFLINE
+        val isGameOpen = state.rightViewMode == RightViewMode.GAME
+        val onlineActive = isPlaylistOpen && state.sourceMode == AudioSourceMode.ONLINE
+        val offlineActive = isPlaylistOpen && state.sourceMode == AudioSourceMode.OFFLINE
 
         ActionPillButton(
             label = stringResource(R.string.tab_online),
             active = onlineActive,
             isSecondary = false,
+            isGame = false,
             isDanger = false,
             testTag = "online_tab_button",
             onClick = onSelectOnline
@@ -407,6 +414,7 @@ fun SourceActionPills(
             label = offlineLabel,
             active = offlineActive,
             isSecondary = true,
+            isGame = false,
             isDanger = false,
             testTag = "offline_tab_button",
             onClick = onClickOffline
@@ -416,9 +424,20 @@ fun SourceActionPills(
             label = stringResource(R.string.tab_chat),
             active = isChatOpen,
             isSecondary = true,
+            isGame = false,
             isDanger = false,
             testTag = "room_chat_button",
             onClick = onToggleChat
+        )
+
+        ActionPillButton(
+            label = stringResource(R.string.tab_game),
+            active = isGameOpen,
+            isSecondary = false,
+            isGame = true,
+            isDanger = false,
+            testTag = "game_tab_button",
+            onClick = onToggleGame
         )
 
         if (state.sourceMode == AudioSourceMode.OFFLINE && state.savedOfflineCount > 0) {
@@ -426,6 +445,7 @@ fun SourceActionPills(
                 label = stringResource(R.string.clear_offline),
                 active = false,
                 isSecondary = false,
+                isGame = false,
                 isDanger = true,
                 testTag = "clear_offline_button",
                 onClick = { showClearDialog = true }
@@ -557,27 +577,33 @@ private fun ActionPillButton(
     label: String,
     active: Boolean,
     isSecondary: Boolean,
+    isGame: Boolean,
     isDanger: Boolean,
     testTag: String,
     onClick: () -> Unit
 ) {
     val bgColor = when {
         isDanger -> DangerRed.copy(alpha = 0.14f)
+        active && isGame -> NeonPurple
         active && isSecondary -> Color(0xFF0891B2)
         active -> NeonPink
+        isGame -> NeonPurple.copy(alpha = 0.16f)
         isSecondary -> NeonCyan.copy(alpha = 0.11f)
         else -> NeonPink.copy(alpha = 0.14f)
     }
     val borderColor = when {
         isDanger -> DangerRed.copy(alpha = 0.5f)
+        active && isGame -> NeonViolet
         active && isSecondary -> NeonCyan
         active -> NeonPink
+        isGame -> NeonPurple.copy(alpha = 0.5f)
         isSecondary -> NeonCyan.copy(alpha = 0.38f)
         else -> NeonPink.copy(alpha = 0.45f)
     }
     val textColor = when {
         isDanger -> DangerSoft
         active -> Color.White
+        isGame -> Color(0xFFD8B4FE)
         isSecondary -> NeonCyanSoft
         else -> NeonPinkSoft
     }

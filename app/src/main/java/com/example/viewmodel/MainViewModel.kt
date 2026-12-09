@@ -16,6 +16,12 @@ import com.example.audio.ToneSynth
 import com.example.chat.FirebaseChatClient
 import com.example.data.AppPreferences
 import com.example.model.AudioSourceMode
+import com.example.model.CaroGameRemote
+import com.example.model.CaroInvite
+import com.example.model.CaroLeaderboardEntry
+import com.example.model.CaroLogic
+import com.example.model.CaroPoint
+import com.example.model.CaroTab
 import com.example.model.ChatMessage
 import com.example.model.ChatMessageType
 import com.example.model.ChatRoom
@@ -103,6 +109,31 @@ data class ChatUiState(
     val isKicked: Boolean = false
 )
 
+data class CaroUiState(
+    val activeTab: CaroTab = CaroTab.PLAY_ONLINE,
+    val board: List<Char> = CaroLogic.emptyBoard(),
+    val currentTurn: String = "X",
+    val winner: String = "",
+    val winningLine: List<CaroPoint> = emptyList(),
+    val lastRow: Int = -1,
+    val lastCol: Int = -1,
+    val xWins: Int = 0,
+    val oWins: Int = 0,
+    val draws: Int = 0,
+    val xName: String = "Bạn",
+    val xAvatar: String = "🎧",
+    val oName: String = "Chọn đối thủ",
+    val oAvatar: String = "🌐",
+    val gameId: String? = null,
+    val mySide: String? = null,
+    val status: String = "idle", // "idle" | "waiting" | "playing" | "finished" | "declined"
+    val turnSecondsLeft: Int = CaroLogic.TURN_SEC,
+    val isZoomed: Boolean = false,
+    val leaderboard: List<CaroLeaderboardEntry> = emptyList(),
+    val isLoadingLeaderboard: Boolean = false,
+    val pendingInvite: CaroInvite? = null
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application),
     SoundCloudListener, OfflineAudioListener {
 
@@ -140,6 +171,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
     private val _chatState = MutableStateFlow(ChatUiState())
     val chatState: StateFlow<ChatUiState> = _chatState.asStateFlow()
 
+    private val _caroState = MutableStateFlow(CaroUiState())
+    val caroState: StateFlow<CaroUiState> = _caroState.asStateFlow()
+
     private var onlineSongs: List<SongItem> = emptyList()
     private var onlineIndex: Int = 0
     private var savedOfflineTracks: List<SavedOfflineTrack> = emptyList()
@@ -147,8 +181,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
     private val onlineUsersMap = linkedMapOf<String, ChatUser>()
     private val seenMessageIds = mutableMapOf<ChatRoom, MutableSet<String>>()
     private val seenModActionIds = mutableSetOf<String>()
+    private val recordedCaroRounds = mutableSetOf<String>()
+    private val dismissedCaroInviteIds = mutableSetOf<String>()
+    private var caroLocalTurnAnchor: Long = System.currentTimeMillis()
+    private var caroLastTimedOutAnchor: Long = 0L
     private var toastJob: Job? = null
     private var syncJob: Job? = null
+    private var caroSyncJob: Job? = null
+    private var caroTimerJob: Job? = null
 
     init {
         ChatRoom.entries.forEach { seenMessageIds[it] = mutableSetOf() }
@@ -192,6 +232,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
                     formatting = state.formatting.copy(colorHex = savedTheme.defaultChatTextHex)
                 )
             }
+            _caroState.update {
+                it.copy(xName = initialUser.name, xAvatar = initialUser.avatar)
+            }
 
             pushSystemMsg(
                 ChatRoom.CHILL_MUSIC,
@@ -207,6 +250,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
 
             // Start Firebase RTDB sync + presence heartbeat
             startChatSyncLoop()
+            startCaroTimerLoop()
+            refreshCaroLeaderboard()
             // Load SoundCloud playlist natively without WebView DRM probing
             loadOnlinePlaylist()
         }
@@ -275,6 +320,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
                         }
                     }
                 }
+
+                // Poll incoming Caro challenge invite for current user
+                val invite = chatClient.fetchCaroInvite(me.id)
+                if (invite != null) {
+                    val ageOk = System.currentTimeMillis() - invite.createdAt <= 90_000L
+                    val currentGameId = _caroState.value.gameId
+                    if (ageOk &&
+                        invite.gameId != currentGameId &&
+                        !dismissedCaroInviteIds.contains(invite.gameId)
+                    ) {
+                        _caroState.update {
+                            if (it.pendingInvite?.gameId == invite.gameId) it else it.copy(pendingInvite = invite)
+                        }
+                    }
+                }
+
                 tick++
                 delay(2500L)
             }
@@ -284,12 +345,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
     // ==================== PLAYER CONTROLS ====================
 
     fun selectOnlineMode() {
-        val wasChat = _playerState.value.rightViewMode == RightViewMode.CHAT
-        if (wasChat) {
+        val wasSecondary = _playerState.value.rightViewMode != RightViewMode.PLAYLIST
+        if (wasSecondary) {
             _playerState.update { it.copy(rightViewMode = RightViewMode.PLAYLIST) }
         }
         if (_playerState.value.sourceMode == AudioSourceMode.ONLINE) {
-            if (!wasChat) showToast("Đang ở chế độ nhạc online")
+            if (!wasSecondary) showToast("Đang ở chế độ nhạc online")
             return
         }
         stopPlaybackUi()
@@ -313,15 +374,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
 
     fun onOfflineButtonClicked(openDocumentPicker: () -> Unit) {
         val state = _playerState.value
-        val wasChat = state.rightViewMode == RightViewMode.CHAT
-        if (wasChat) {
+        val wasSecondary = state.rightViewMode != RightViewMode.PLAYLIST
+        if (wasSecondary) {
             _playerState.update { it.copy(rightViewMode = RightViewMode.PLAYLIST) }
         }
         if (state.sourceMode != AudioSourceMode.OFFLINE && savedOfflineTracks.isNotEmpty()) {
             enterOfflineMode(startIndex = 0, autoPlay = true)
             showToast("Đã mở ${savedOfflineTracks.size} bài offline đã lưu")
-        } else if (state.sourceMode == AudioSourceMode.OFFLINE && wasChat) {
-            // Just returned from chat to already-active offline playlist
+        } else if (state.sourceMode == AudioSourceMode.OFFLINE && wasSecondary) {
+            // Just returned from chat/game to already-active offline playlist
         } else {
             openDocumentPicker()
         }
@@ -408,6 +469,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
             }
             state.copy(rightViewMode = next)
         }
+    }
+
+    fun toggleGameView() {
+        val willOpen = _playerState.value.rightViewMode != RightViewMode.GAME
+        _playerState.update { state ->
+            state.copy(
+                rightViewMode = if (willOpen) RightViewMode.GAME else RightViewMode.PLAYLIST
+            )
+        }
+        if (willOpen) {
+            refreshCaroLeaderboard()
+        }
+    }
+
+    fun openChatView() {
+        _playerState.update { it.copy(rightViewMode = RightViewMode.CHAT) }
     }
 
     fun closeChatView() {
@@ -936,6 +1013,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
         )
         onlineUsersMap[updated.id] = updated
         _chatState.update { it.copy(myUser = updated, onlineUsers = sortedOnlineUsers(updated.id)) }
+        _caroState.update { caro ->
+            if (caro.mySide == "O") {
+                caro.copy(oName = updated.name, oAvatar = updated.avatar)
+            } else {
+                caro.copy(xName = updated.name, xAvatar = updated.avatar)
+            }
+        }
         viewModelScope.launch {
             prefs.saveProfile(updated.name, updated.status, updated.avatar)
             chatClient.upsertPresence(updated)
@@ -1070,6 +1154,526 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    // ==================== CỜ CARO ONLINE ====================
+
+    fun selectCaroTab(tab: CaroTab) {
+        _caroState.update { it.copy(activeTab = tab) }
+        if (tab == CaroTab.LEADERBOARD) {
+            refreshCaroLeaderboard()
+        }
+    }
+
+    fun toggleCaroZoom() {
+        _caroState.update { it.copy(isZoomed = !it.isZoomed) }
+    }
+
+    fun refreshCaroLeaderboard() {
+        viewModelScope.launch {
+            _caroState.update { it.copy(isLoadingLeaderboard = true) }
+            val list = chatClient.fetchCaroLeaderboard()
+            _caroState.update {
+                it.copy(
+                    leaderboard = list ?: it.leaderboard,
+                    isLoadingLeaderboard = false
+                )
+            }
+        }
+    }
+
+    fun challengeUserToCaro(target: ChatUser) {
+        val me = _chatState.value.myUser
+        if (target.id == me.id) return
+        val now = System.currentTimeMillis()
+        val gameId = "caro_${now}_${Random.nextInt(100, 999)}"
+        val emptyBoard = CaroLogic.emptyBoard()
+        val gameObj = CaroGameRemote(
+            gameId = gameId,
+            hostId = me.id,
+            hostName = me.name,
+            hostAvatar = me.avatar,
+            guestId = target.id,
+            guestName = target.name,
+            guestAvatar = target.avatar.ifBlank { "😎" },
+            status = "waiting",
+            boardEncoded = CaroLogic.encodeBoard(emptyBoard),
+            currentTurn = "X",
+            lastRow = -1,
+            lastCol = -1,
+            winner = "",
+            xWins = 0,
+            oWins = 0,
+            draws = 0,
+            turnStartedAt = now,
+            updatedAt = now
+        )
+        caroLocalTurnAnchor = now
+        caroLastTimedOutAnchor = 0L
+        _caroState.update {
+            it.copy(
+                activeTab = CaroTab.PLAY_ONLINE,
+                board = emptyBoard,
+                currentTurn = "X",
+                winner = "",
+                winningLine = emptyList(),
+                lastRow = -1,
+                lastCol = -1,
+                xWins = 0,
+                oWins = 0,
+                draws = 0,
+                xName = me.name,
+                xAvatar = me.avatar,
+                oName = target.name,
+                oAvatar = target.avatar.ifBlank { "😎" },
+                gameId = gameId,
+                mySide = "X",
+                status = "waiting",
+                turnSecondsLeft = CaroLogic.TURN_SEC
+            )
+        }
+        _playerState.update { it.copy(rightViewMode = RightViewMode.GAME) }
+        startCaroGameSyncLoop(gameId)
+
+        viewModelScope.launch {
+            chatClient.putCaroGame(gameObj)
+            chatClient.sendCaroInvite(
+                target.id,
+                CaroInvite(
+                    gameId = gameId,
+                    fromId = me.id,
+                    fromName = me.name,
+                    fromAvatar = me.avatar,
+                    createdAt = now
+                )
+            )
+        }
+        broadcastCaroSystemMessage("🎮 ${me.name} đã thách đấu Cờ Caro với ${target.name}!")
+        showToast("Đã gửi lời mời đấu Cờ Caro tới ${target.name}")
+    }
+
+    fun acceptCaroInvite() {
+        val inv = _caroState.value.pendingInvite ?: return
+        dismissedCaroInviteIds.add(inv.gameId)
+        _caroState.update { it.copy(pendingInvite = null) }
+        val me = _chatState.value.myUser
+
+        viewModelScope.launch {
+            chatClient.removeCaroInvite(me.id)
+            val remote = chatClient.fetchCaroGame(inv.gameId)
+            if (remote == null || remote.status == "declined") {
+                showToast("Lời mời đấu Cờ Caro đã hết hạn.")
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            chatClient.patchCaroGame(
+                inv.gameId,
+                mapOf(
+                    "guestId" to me.id,
+                    "guestName" to me.name,
+                    "guestAvatar" to me.avatar,
+                    "status" to "playing",
+                    "turnStartedAt" to now,
+                    "updatedAt" to now
+                )
+            )
+            caroLocalTurnAnchor = now
+            caroLastTimedOutAnchor = 0L
+            _caroState.update {
+                it.copy(
+                    gameId = inv.gameId,
+                    mySide = "O",
+                    activeTab = CaroTab.PLAY_ONLINE,
+                    status = "playing",
+                    xName = remote.hostName,
+                    xAvatar = remote.hostAvatar,
+                    oName = me.name,
+                    oAvatar = me.avatar,
+                    board = CaroLogic.decodeBoard(remote.boardEncoded),
+                    currentTurn = remote.currentTurn.ifBlank { "X" },
+                    winner = remote.winner,
+                    lastRow = remote.lastRow,
+                    lastCol = remote.lastCol,
+                    xWins = remote.xWins,
+                    oWins = remote.oWins,
+                    draws = remote.draws,
+                    turnSecondsLeft = CaroLogic.TURN_SEC
+                )
+            }
+            _playerState.update { it.copy(rightViewMode = RightViewMode.GAME) }
+            startCaroGameSyncLoop(inv.gameId)
+            broadcastCaroSystemMessage("✅ ${me.name} đã nhận lời đấu Cờ Caro cùng ${inv.fromName}!")
+        }
+    }
+
+    fun declineCaroInvite() {
+        val inv = _caroState.value.pendingInvite ?: return
+        dismissedCaroInviteIds.add(inv.gameId)
+        _caroState.update { it.copy(pendingInvite = null) }
+        val me = _chatState.value.myUser
+        viewModelScope.launch {
+            chatClient.removeCaroInvite(me.id)
+            chatClient.patchCaroGame(
+                inv.gameId,
+                mapOf(
+                    "status" to "declined",
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun makeCaroMove(row: Int, col: Int) {
+        val state = _caroState.value
+        val gameId = state.gameId
+        val mySide = state.mySide
+        if (gameId.isNullOrBlank() || state.status != "playing" || mySide == null) {
+            showToast("Hãy mời một thành viên online để bắt đầu!")
+            return
+        }
+        if (state.winner.isNotEmpty()) return
+        if (state.currentTurn != mySide) {
+            showToast("Đang chờ đối thủ đi nước tiếp theo...")
+            return
+        }
+        val idx = row * CaroLogic.SIZE + col
+        if (idx !in state.board.indices || state.board[idx] != '0') return
+
+        val sideChar = if (mySide == "X") 'X' else 'O'
+        val nextBoard = state.board.toMutableList()
+        nextBoard[idx] = sideChar
+
+        val winLine = CaroLogic.checkWinner(nextBoard, row, col)
+        val full = nextBoard.none { it == '0' }
+        val nextWinner: String
+        val nextStatus: String
+        var nextXWins = state.xWins
+        var nextOWins = state.oWins
+        var nextDraws = state.draws
+        val nextTurn: String
+
+        when {
+            winLine != null -> {
+                nextWinner = mySide
+                nextStatus = "finished"
+                if (mySide == "X") nextXWins++ else nextOWins++
+                nextTurn = state.currentTurn
+            }
+            full -> {
+                nextWinner = "DRAW"
+                nextStatus = "finished"
+                nextDraws++
+                nextTurn = state.currentTurn
+            }
+            else -> {
+                nextWinner = ""
+                nextStatus = "playing"
+                nextTurn = if (mySide == "X") "O" else "X"
+            }
+        }
+
+        val now = System.currentTimeMillis()
+        caroLocalTurnAnchor = now
+        caroLastTimedOutAnchor = 0L
+
+        _caroState.update {
+            it.copy(
+                board = nextBoard,
+                lastRow = row,
+                lastCol = col,
+                winner = nextWinner,
+                winningLine = winLine ?: emptyList(),
+                xWins = nextXWins,
+                oWins = nextOWins,
+                draws = nextDraws,
+                status = nextStatus,
+                currentTurn = nextTurn,
+                turnSecondsLeft = CaroLogic.TURN_SEC
+            )
+        }
+
+        if (_chatState.value.soundEnabled) {
+            viewModelScope.launch {
+                if (nextWinner.isNotEmpty()) ToneSynth.playBuzz() else ToneSynth.playChime()
+            }
+        }
+
+        if (nextWinner.isNotEmpty()) {
+            recordOwnCaroOutcome(gameId, mySide, nextWinner, nextXWins, nextOWins, nextDraws)
+            val winName = if (nextWinner == "X") state.xName else state.oName
+            val loseName = if (nextWinner == "X") state.oName else state.xName
+            val txt = if (nextWinner == "DRAW") {
+                "🤝 ${state.xName} và ${state.oName} vừa hòa nhau ván Cờ Caro!"
+            } else {
+                "🏆 $winName đã chiến thắng $loseName ở ván Cờ Caro! ($nextXWins - $nextOWins)"
+            }
+            broadcastCaroSystemMessage(txt)
+        }
+
+        viewModelScope.launch {
+            chatClient.patchCaroGame(
+                gameId,
+                mapOf(
+                    "status" to nextStatus,
+                    "boardEncoded" to CaroLogic.encodeBoard(nextBoard),
+                    "currentTurn" to nextTurn,
+                    "lastRow" to row,
+                    "lastCol" to col,
+                    "winner" to nextWinner,
+                    "xWins" to nextXWins,
+                    "oWins" to nextOWins,
+                    "draws" to nextDraws,
+                    "turnStartedAt" to now,
+                    "updatedAt" to now
+                )
+            )
+        }
+    }
+
+    fun resetCaroRound() {
+        val state = _caroState.value
+        val gameId = state.gameId ?: return
+        val fresh = CaroLogic.emptyBoard()
+        val nextStatus = if (state.status == "finished") "playing" else state.status
+        val now = System.currentTimeMillis()
+        caroLocalTurnAnchor = now
+        caroLastTimedOutAnchor = 0L
+        _caroState.update {
+            it.copy(
+                board = fresh,
+                currentTurn = "X",
+                winner = "",
+                winningLine = emptyList(),
+                lastRow = -1,
+                lastCol = -1,
+                status = nextStatus,
+                turnSecondsLeft = CaroLogic.TURN_SEC
+            )
+        }
+        viewModelScope.launch {
+            chatClient.patchCaroGame(
+                gameId,
+                mapOf(
+                    "status" to nextStatus,
+                    "boardEncoded" to CaroLogic.encodeBoard(fresh),
+                    "currentTurn" to "X",
+                    "lastRow" to -1,
+                    "lastCol" to -1,
+                    "winner" to "",
+                    "turnStartedAt" to now,
+                    "updatedAt" to now
+                )
+            )
+        }
+    }
+
+    fun leaveCaroGame() {
+        caroSyncJob?.cancel()
+        caroSyncJob = null
+        val me = _chatState.value.myUser
+        _caroState.update {
+            it.copy(
+                gameId = null,
+                mySide = null,
+                status = "idle",
+                winner = "",
+                winningLine = emptyList(),
+                lastRow = -1,
+                lastCol = -1,
+                board = CaroLogic.emptyBoard(),
+                currentTurn = "X",
+                xWins = 0,
+                oWins = 0,
+                draws = 0,
+                xName = me.name,
+                xAvatar = me.avatar,
+                oName = "Chọn đối thủ",
+                oAvatar = "🌐",
+                turnSecondsLeft = CaroLogic.TURN_SEC
+            )
+        }
+    }
+
+    private fun startCaroGameSyncLoop(gameId: String) {
+        caroSyncJob?.cancel()
+        caroSyncJob = viewModelScope.launch {
+            while (isActive && _caroState.value.gameId == gameId) {
+                val remote = chatClient.fetchCaroGame(gameId)
+                if (remote != null && _caroState.value.gameId == gameId) {
+                    applyRemoteCaroGame(gameId, remote)
+                }
+                delay(850L)
+            }
+        }
+    }
+
+    private fun applyRemoteCaroGame(gameId: String, remote: CaroGameRemote) {
+        val prev = _caroState.value
+        val prevBoardStr = CaroLogic.encodeBoard(prev.board)
+        val decoded = CaroLogic.decodeBoard(remote.boardEncoded)
+        val decodedStr = CaroLogic.encodeBoard(decoded)
+
+        val boardChanged = decodedStr != prevBoardStr
+        val turnChanged = remote.currentTurn != prev.currentTurn
+        val restarted = prev.winner.isNotEmpty() && remote.winner.isEmpty()
+        val startedNow = prev.status != "playing" && remote.status == "playing"
+
+        if (boardChanged || turnChanged || restarted || startedNow) {
+            caroLocalTurnAnchor = System.currentTimeMillis()
+            caroLastTimedOutAnchor = 0L
+        }
+
+        val winLine = if (remote.winner.isNotEmpty() && remote.winner != "DRAW" && remote.lastRow >= 0) {
+            CaroLogic.checkWinner(decoded, remote.lastRow, remote.lastCol) ?: emptyList()
+        } else emptyList()
+
+        _caroState.update {
+            it.copy(
+                board = decoded,
+                currentTurn = remote.currentTurn.ifBlank { "X" },
+                lastRow = remote.lastRow,
+                lastCol = remote.lastCol,
+                winner = remote.winner,
+                winningLine = winLine,
+                xWins = remote.xWins,
+                oWins = remote.oWins,
+                draws = remote.draws,
+                xName = remote.hostName.ifBlank { it.xName },
+                xAvatar = remote.hostAvatar.ifBlank { it.xAvatar },
+                oName = remote.guestName.ifBlank { it.oName },
+                oAvatar = remote.guestAvatar.ifBlank { it.oAvatar },
+                status = remote.status.ifBlank { "waiting" },
+                turnSecondsLeft = if (boardChanged || turnChanged || restarted || startedNow) {
+                    CaroLogic.TURN_SEC
+                } else it.turnSecondsLeft
+            )
+        }
+
+        val mySide = prev.mySide
+        if (remote.winner.isNotEmpty() && mySide != null) {
+            recordOwnCaroOutcome(gameId, mySide, remote.winner, remote.xWins, remote.oWins, remote.draws)
+        }
+
+        if (remote.status == "declined" && prev.status != "declined") {
+            showToast("${remote.guestName} đã từ chối lời mời đấu Cờ Caro.")
+        } else if (startedNow && prev.status == "waiting") {
+            showToast("${remote.guestName} đã vào bàn! Trận đấu bắt đầu (10s/lượt).")
+        } else if (boardChanged && remote.currentTurn == mySide && _chatState.value.soundEnabled) {
+            viewModelScope.launch {
+                if (remote.winner.isNotEmpty()) ToneSynth.playBuzz() else ToneSynth.playChime()
+            }
+        } else if (!boardChanged && turnChanged && remote.currentTurn == mySide && remote.status == "playing") {
+            showToast("⏱ Đối thủ hết 10s! Đến lượt của bạn.")
+        }
+    }
+
+    private fun startCaroTimerLoop() {
+        caroTimerJob?.cancel()
+        caroTimerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(250L)
+                val caro = _caroState.value
+                val gameId = caro.gameId
+                if (gameId != null && caro.status == "playing" && caro.winner.isEmpty()) {
+                    val elapsed = (System.currentTimeMillis() - caroLocalTurnAnchor).coerceAtLeast(0L)
+                    val left = (CaroLogic.TURN_SEC - (elapsed / 1000L).toInt()).coerceIn(0, CaroLogic.TURN_SEC)
+                    if (left != caro.turnSecondsLeft) {
+                        _caroState.update { it.copy(turnSecondsLeft = left) }
+                    }
+                    val isMyTurn = caro.currentTurn == caro.mySide
+                    val timedOut = (isMyTurn && elapsed >= CaroLogic.TURN_SEC * 1000L) ||
+                        (!isMyTurn && elapsed >= (CaroLogic.TURN_SEC + 2) * 1000L)
+                    if (timedOut) {
+                        handleCaroTurnTimeout(gameId, caro)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleCaroTurnTimeout(gameId: String, caro: CaroUiState) {
+        if (caroLastTimedOutAnchor == caroLocalTurnAnchor) return
+        caroLastTimedOutAnchor = caroLocalTurnAnchor
+
+        val timedOutSide = caro.currentTurn
+        val nextTurn = if (timedOutSide == "X") "O" else "X"
+        val now = System.currentTimeMillis()
+        caroLocalTurnAnchor = now
+        _caroState.update {
+            it.copy(
+                currentTurn = nextTurn,
+                turnSecondsLeft = CaroLogic.TURN_SEC
+            )
+        }
+        if (_chatState.value.soundEnabled) {
+            viewModelScope.launch { ToneSynth.playChime() }
+        }
+        showToast(
+            if (timedOutSide == caro.mySide) "⏱ Hết 10s! Bạn đã bị mất lượt đánh."
+            else "⏱ Đối thủ hết 10s! Đến lượt của bạn."
+        )
+        viewModelScope.launch {
+            chatClient.patchCaroGame(
+                gameId,
+                mapOf(
+                    "currentTurn" to nextTurn,
+                    "turnStartedAt" to now,
+                    "updatedAt" to now
+                )
+            )
+        }
+    }
+
+    private fun recordOwnCaroOutcome(
+        gameId: String,
+        mySide: String,
+        winner: String,
+        xWins: Int,
+        oWins: Int,
+        draws: Int
+    ) {
+        val key = "${gameId}_${xWins}_${oWins}_${draws}"
+        if (!recordedCaroRounds.add(key)) return
+        val me = _chatState.value.myUser
+        viewModelScope.launch {
+            val existing = chatClient.fetchCaroLeaderboardEntry(me.id)
+            val prevWins = existing?.wins ?: 0
+            val prevDraws = existing?.draws ?: 0
+            val prevLosses = existing?.losses ?: 0
+            val nextWins = prevWins + if (winner == mySide) 1 else 0
+            val nextDraws = prevDraws + if (winner == "DRAW") 1 else 0
+            val nextLosses = prevLosses + if (winner != "DRAW" && winner != mySide) 1 else 0
+            val entry = CaroLeaderboardEntry(
+                userId = me.id,
+                name = me.name,
+                avatar = me.avatar,
+                wins = nextWins,
+                draws = nextDraws,
+                losses = nextLosses,
+                points = nextWins * 3 + nextDraws
+            )
+            chatClient.upsertCaroLeaderboardEntry(entry)
+            refreshCaroLeaderboard()
+        }
+    }
+
+    private fun broadcastCaroSystemMessage(text: String) {
+        val chat = _chatState.value
+        val me = chat.myUser
+        val room = chat.currentRoom
+        val msg = ChatMessage(
+            id = "${System.currentTimeMillis()}_caro_${Random.nextInt(1000, 9999)}",
+            type = ChatMessageType.SYSTEM,
+            senderId = me.id,
+            senderName = me.name,
+            text = text,
+            ts = System.currentTimeMillis()
+        )
+        appendAndBroadcastMessage(room, msg)
+    }
+
+    fun sendQuickChatMessage(rawInput: String): Boolean {
+        return sendTextMessage(rawInput)
+    }
+
     fun showToast(msg: String) {
         toastJob?.cancel()
         _playerState.update { it.copy(toastMessage = msg) }
@@ -1082,6 +1686,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application),
     override fun onCleared() {
         super.onCleared()
         syncJob?.cancel()
+        caroSyncJob?.cancel()
+        caroTimerJob?.cancel()
         scLoadJob?.cancel()
         offlineController.stop()
         soundCloudBridge?.destroy()

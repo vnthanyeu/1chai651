@@ -1,5 +1,8 @@
 package com.example.chat
 
+import com.example.model.CaroGameRemote
+import com.example.model.CaroInvite
+import com.example.model.CaroLeaderboardEntry
 import com.example.model.ChatMessage
 import com.example.model.ChatMessageType
 import com.example.model.ChatRoom
@@ -166,6 +169,172 @@ class FirebaseChatClient {
         }.getOrNull()
     }
 
+    // ==================== CARO ONLINE RTDB ====================
+
+    suspend fun putCaroGame(game: CaroGameRemote): Boolean = withContext(Dispatchers.IO) {
+        val obj = JSONObject().apply {
+            put("gameId", game.gameId)
+            put("hostId", game.hostId)
+            put("hostName", game.hostName)
+            put("hostAvatar", game.hostAvatar)
+            put("guestId", game.guestId)
+            put("guestName", game.guestName)
+            put("guestAvatar", game.guestAvatar)
+            put("status", game.status)
+            put("boardEncoded", game.boardEncoded)
+            put("currentTurn", game.currentTurn)
+            put("lastRow", game.lastRow)
+            put("lastCol", game.lastCol)
+            put("winner", game.winner)
+            put("xWins", game.xWins)
+            put("oWins", game.oWins)
+            put("draws", game.draws)
+            put("turnStartedAt", game.turnStartedAt)
+            put("updatedAt", game.updatedAt)
+        }.toString()
+        putJson("$BASE_URL/caro_games/${game.gameId}.json", obj)
+    }
+
+    suspend fun patchCaroGame(gameId: String, updates: Map<String, Any>): Boolean = withContext(Dispatchers.IO) {
+        val obj = JSONObject()
+        updates.forEach { (k, v) -> obj.put(k, v) }
+        patchJson("$BASE_URL/caro_games/$gameId.json", obj.toString())
+    }
+
+    suspend fun fetchCaroGame(gameId: String): CaroGameRemote? = withContext(Dispatchers.IO) {
+        val raw = getJson("$BASE_URL/caro_games/$gameId.json") ?: return@withContext null
+        if (raw == "null") return@withContext null
+        runCatching {
+            val obj = JSONObject(raw)
+            CaroGameRemote(
+                gameId = obj.optString("gameId", gameId),
+                hostId = obj.optString("hostId", ""),
+                hostName = obj.optString("hostName", "Khách"),
+                hostAvatar = obj.optString("hostAvatar", "🎧"),
+                guestId = obj.optString("guestId", ""),
+                guestName = obj.optString("guestName", "Đối thủ"),
+                guestAvatar = obj.optString("guestAvatar", "😎"),
+                status = obj.optString("status", "waiting"),
+                boardEncoded = obj.optString("boardEncoded", ""),
+                currentTurn = obj.optString("currentTurn", "X"),
+                lastRow = obj.optInt("lastRow", -1),
+                lastCol = obj.optInt("lastCol", -1),
+                winner = obj.optString("winner", ""),
+                xWins = obj.optInt("xWins", 0),
+                oWins = obj.optInt("oWins", 0),
+                draws = obj.optInt("draws", 0),
+                turnStartedAt = obj.optLong("turnStartedAt", 0L),
+                updatedAt = obj.optLong("updatedAt", 0L)
+            )
+        }.getOrNull()
+    }
+
+    suspend fun sendCaroInvite(targetUserId: String, invite: CaroInvite): Boolean = withContext(Dispatchers.IO) {
+        val obj = JSONObject().apply {
+            put("gameId", invite.gameId)
+            put("fromId", invite.fromId)
+            put("fromName", invite.fromName)
+            put("fromAvatar", invite.fromAvatar)
+            put("createdAt", invite.createdAt)
+        }.toString()
+        putJson("$BASE_URL/caro_invites/$targetUserId.json", obj)
+    }
+
+    suspend fun fetchCaroInvite(userId: String): CaroInvite? = withContext(Dispatchers.IO) {
+        val raw = getJson("$BASE_URL/caro_invites/$userId.json") ?: return@withContext null
+        if (raw == "null") return@withContext null
+        runCatching {
+            val obj = JSONObject(raw)
+            val gameId = obj.optString("gameId", "")
+            if (gameId.isBlank()) return@runCatching null
+            CaroInvite(
+                gameId = gameId,
+                fromId = obj.optString("fromId", ""),
+                fromName = obj.optString("fromName", "Khách"),
+                fromAvatar = obj.optString("fromAvatar", "🎧"),
+                createdAt = obj.optLong("createdAt", 0L)
+            )
+        }.getOrNull()
+    }
+
+    suspend fun removeCaroInvite(userId: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("$BASE_URL/caro_invites/$userId.json")
+                .delete()
+                .build()
+            client.newCall(req).execute().close()
+        }
+    }
+
+    suspend fun fetchCaroLeaderboard(): List<CaroLeaderboardEntry>? = withContext(Dispatchers.IO) {
+        val raw = getJson("$BASE_URL/caro_leaderboard.json") ?: return@withContext null
+        if (raw == "null") return@withContext emptyList()
+        runCatching {
+            val root = JSONObject(raw)
+            val list = mutableListOf<CaroLeaderboardEntry>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val obj = root.optJSONObject(key) ?: continue
+                val wins = obj.optInt("wins", 0)
+                val draws = obj.optInt("draws", 0)
+                val losses = obj.optInt("losses", 0)
+                list.add(
+                    CaroLeaderboardEntry(
+                        userId = obj.optString("userId", key),
+                        name = obj.optString("name", "Khách"),
+                        avatar = obj.optString("avatar", "🎧"),
+                        wins = wins,
+                        draws = draws,
+                        losses = losses,
+                        points = wins * 3 + draws
+                    )
+                )
+            }
+            list.sortedWith(
+                compareByDescending<CaroLeaderboardEntry> { it.points }
+                    .thenByDescending { it.wins }
+                    .thenBy { it.losses }
+                    .thenBy { it.name.lowercase() }
+            )
+        }.getOrNull()
+    }
+
+    suspend fun fetchCaroLeaderboardEntry(userId: String): CaroLeaderboardEntry? = withContext(Dispatchers.IO) {
+        val raw = getJson("$BASE_URL/caro_leaderboard/$userId.json") ?: return@withContext null
+        if (raw == "null") return@withContext null
+        runCatching {
+            val obj = JSONObject(raw)
+            val wins = obj.optInt("wins", 0)
+            val draws = obj.optInt("draws", 0)
+            val losses = obj.optInt("losses", 0)
+            CaroLeaderboardEntry(
+                userId = obj.optString("userId", userId),
+                name = obj.optString("name", "Khách"),
+                avatar = obj.optString("avatar", "🎧"),
+                wins = wins,
+                draws = draws,
+                losses = losses,
+                points = wins * 3 + draws
+            )
+        }.getOrNull()
+    }
+
+    suspend fun upsertCaroLeaderboardEntry(entry: CaroLeaderboardEntry): Boolean = withContext(Dispatchers.IO) {
+        val obj = JSONObject().apply {
+            put("userId", entry.userId)
+            put("name", entry.name)
+            put("avatar", entry.avatar)
+            put("wins", entry.wins)
+            put("draws", entry.draws)
+            put("losses", entry.losses)
+            put("points", entry.points)
+            put("updatedAt", System.currentTimeMillis())
+        }.toString()
+        putJson("$BASE_URL/caro_leaderboard/${entry.userId}.json", obj)
+    }
+
     private fun getJson(url: String): String? = runCatching {
         val req = Request.Builder().url(url).get().build()
         client.newCall(req).execute().use { resp ->
@@ -176,6 +345,11 @@ class FirebaseChatClient {
 
     private fun putJson(url: String, json: String): Boolean = runCatching {
         val req = Request.Builder().url(url).put(json.toRequestBody(JSON_MEDIA_TYPE)).build()
+        client.newCall(req).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
+
+    private fun patchJson(url: String, json: String): Boolean = runCatching {
+        val req = Request.Builder().url(url).patch(json.toRequestBody(JSON_MEDIA_TYPE)).build()
         client.newCall(req).execute().use { it.isSuccessful }
     }.getOrDefault(false)
 

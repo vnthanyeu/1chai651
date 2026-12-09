@@ -6,6 +6,14 @@
     <string name="tab_online">Nhạc</string>
     <string name="tab_offline">Offline</string>
     <string name="tab_chat">Chát</string>
+    <string name="tab_game">Game</string>
+    <string name="caro_title">🎯 Cờ Caro Online</string>
+    <string name="caro_tab_play">⚔️ Đấu Online</string>
+    <string name="caro_tab_leaderboard">🏆 Xếp hạng</string>
+    <string name="caro_invite_title">🎮 Lời mời đấu Cờ Caro</string>
+    <string name="caro_accept">Nhận lời</string>
+    <string name="caro_decline">Từ chối</string>
+    <string name="caro_challenge_action">🎮 Thách đấu Cờ Caro</string>
     <string name="clear_offline">Xóa nhạc đã lưu</string>
     <string name="clear_offline_confirm_title">Xóa nhạc offline?</string>
     <string name="clear_offline_confirm_msg">Xóa toàn bộ danh sách nhạc offline đã lưu trong ứng dụng?</string>

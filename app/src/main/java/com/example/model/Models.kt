@@ -33,7 +33,112 @@ enum class AudioSourceMode {
 }
 
 enum class RightViewMode {
-    PLAYLIST, CHAT
+    PLAYLIST, CHAT, GAME
+}
+
+enum class CaroTab {
+    PLAY_ONLINE, LEADERBOARD
+}
+
+data class CaroPoint(
+    val r: Int,
+    val c: Int
+)
+
+data class CaroInvite(
+    val gameId: String,
+    val fromId: String,
+    val fromName: String,
+    val fromAvatar: String,
+    val createdAt: Long
+)
+
+data class CaroLeaderboardEntry(
+    val userId: String,
+    val name: String,
+    val avatar: String,
+    val wins: Int,
+    val draws: Int,
+    val losses: Int,
+    val points: Int
+)
+
+data class CaroGameRemote(
+    val gameId: String,
+    val hostId: String,
+    val hostName: String,
+    val hostAvatar: String,
+    val guestId: String,
+    val guestName: String,
+    val guestAvatar: String,
+    val status: String,
+    val boardEncoded: String,
+    val currentTurn: String,
+    val lastRow: Int,
+    val lastCol: Int,
+    val winner: String,
+    val xWins: Int,
+    val oWins: Int,
+    val draws: Int,
+    val turnStartedAt: Long,
+    val updatedAt: Long
+)
+
+object CaroLogic {
+    const val SIZE = 15
+    const val TURN_SEC = 10
+
+    fun emptyBoard(): List<Char> = List(SIZE * SIZE) { '0' }
+
+    fun encodeBoard(board: List<Char>): String {
+        val sb = StringBuilder(SIZE * SIZE)
+        for (i in 0 until SIZE * SIZE) {
+            val ch = board.getOrNull(i) ?: '0'
+            sb.append(if (ch == 'X' || ch == 'O') ch else '0')
+        }
+        return sb.toString()
+    }
+
+    fun decodeBoard(encoded: String?): List<Char> {
+        return List(SIZE * SIZE) { idx ->
+            val ch = encoded?.getOrNull(idx)
+            if (ch == 'X' || ch == 'O') ch else '0'
+        }
+    }
+
+    fun checkWinner(board: List<Char>, lastRow: Int, lastCol: Int): List<CaroPoint>? {
+        if (lastRow !in 0 until SIZE || lastCol !in 0 until SIZE) return null
+        val p = board.getOrNull(lastRow * SIZE + lastCol) ?: return null
+        if (p != 'X' && p != 'O') return null
+        val dirs = arrayOf(
+            intArrayOf(0, 1),
+            intArrayOf(1, 0),
+            intArrayOf(1, 1),
+            intArrayOf(1, -1)
+        )
+        for (dir in dirs) {
+            val dr = dir[0]
+            val dc = dir[1]
+            val line = ArrayDeque<CaroPoint>()
+            line.addLast(CaroPoint(lastRow, lastCol))
+            var r = lastRow + dr
+            var c = lastCol + dc
+            while (r in 0 until SIZE && c in 0 until SIZE && board[r * SIZE + c] == p) {
+                line.addLast(CaroPoint(r, c))
+                r += dr
+                c += dc
+            }
+            r = lastRow - dr
+            c = lastCol - dc
+            while (r in 0 until SIZE && c in 0 until SIZE && board[r * SIZE + c] == p) {
+                line.addFirst(CaroPoint(r, c))
+                r -= dr
+                c -= dc
+            }
+            if (line.size >= 5) return line.toList()
+        }
+        return null
+    }
 }
 
 data class SongItem(

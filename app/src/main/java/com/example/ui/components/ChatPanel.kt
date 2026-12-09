@@ -164,6 +164,7 @@ fun ChatPanel(
     onExitPm: () -> Unit,
     onSaveProfile: (String, String, String) -> Unit,
     onModAction: (String, ChatUser) -> Unit,
+    onChallengeCaro: (ChatUser) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = remember(waveTheme) { paletteForTheme(waveTheme) }
@@ -695,6 +696,10 @@ fun ChatPanel(
             isTargetMuted = chatState.mutedIds.contains(target.id),
             isTargetMod = chatState.modIds.contains(target.id) || target.role == UserRole.MOD,
             onDismiss = { selectedActionUser = null },
+            onChallengeCaro = {
+                selectedActionUser = null
+                onChallengeCaro(target)
+            },
             onPm = {
                 onStartPm(target)
                 selectedActionUser = null
@@ -1179,6 +1184,7 @@ private fun UserActionDialog(
     isTargetMuted: Boolean,
     isTargetMod: Boolean,
     onDismiss: () -> Unit,
+    onChallengeCaro: () -> Unit,
     onPm: () -> Unit,
     onBuzz: () -> Unit,
     onModAction: (String) -> Unit
@@ -1190,6 +1196,7 @@ private fun UserActionDialog(
         title = { Text("${target.avatar} ${target.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionMenuRow(stringResource(R.string.caro_challenge_action), false, onChallengeCaro)
                 ActionMenuRow("💬 Nhắn riêng (PM)", false, onPm)
                 ActionMenuRow("🔔 Gửi BUZZ!", false, onBuzz)
                 val canManage = (myRole == UserRole.ADMIN || myRole == UserRole.MOD) &&

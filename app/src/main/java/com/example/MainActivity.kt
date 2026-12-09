@@ -50,10 +50,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.RightViewMode
 import com.example.ui.components.BottomTicker
+import com.example.ui.components.CaroGamePanel
+import com.example.ui.components.CaroInviteDialog
 import com.example.ui.components.ChatPanel
+import com.example.ui.components.CompactMiniPlayerBar
 import com.example.ui.components.PlayerPanel
 import com.example.ui.components.PlaylistPanel
 import com.example.ui.components.SocialFooter
+import com.example.ui.components.SourceActionPills
 import com.example.ui.theme.BgAuraPurple
 import com.example.ui.theme.BgDark
 import com.example.ui.theme.BgDeep
@@ -80,6 +84,7 @@ class MainActivity : ComponentActivity() {
 fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val chatState by viewModel.chatState.collectAsStateWithLifecycle()
+    val caroState by viewModel.caroState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val audioPickerLauncher = rememberLauncherForActivityResult(
@@ -90,7 +95,7 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
         }
     }
 
-    if (playerState.rightViewMode == RightViewMode.CHAT) {
+    if (playerState.rightViewMode != RightViewMode.PLAYLIST) {
         BackHandler { viewModel.closeChatView() }
     }
 
@@ -133,7 +138,7 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
             contentAlignment = Alignment.Center
         ) {
             val isWide = maxWidth >= 720.dp
-            val isMobileChat = !isWide && playerState.rightViewMode == RightViewMode.CHAT
+            val isMobileSecondary = !isWide && playerState.rightViewMode != RightViewMode.PLAYLIST
 
             Column(
                 modifier = Modifier
@@ -141,18 +146,18 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                     .fillMaxWidth()
                     .then(
                         when {
-                            isMobileChat -> Modifier.fillMaxSize()
+                            isMobileSecondary -> Modifier.fillMaxSize()
                             isWide -> Modifier
                             else -> Modifier.verticalScroll(rememberScrollState())
                         }
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                val cardShape = RoundedCornerShape(if (isMobileChat) 20.dp else 26.dp)
+                val cardShape = RoundedCornerShape(if (isMobileSecondary) 20.dp else 26.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isMobileChat) Modifier.weight(1f) else Modifier)
+                        .then(if (isMobileSecondary) Modifier.weight(1f) else Modifier)
                         .shadow(24.dp, cardShape)
                         .clip(cardShape)
                         .background(CardGlass)
@@ -160,7 +165,7 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                         .padding(
                             when {
                                 isWide -> 24.dp
-                                isMobileChat -> 10.dp
+                                isMobileSecondary -> 10.dp
                                 else -> 16.dp
                             }
                         )
@@ -181,6 +186,7 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                                     }
                                 },
                                 onToggleChat = viewModel::toggleChatView,
+                                onToggleGame = viewModel::toggleGameView,
                                 onClearOfflineConfirmed = viewModel::clearSavedOfflineTracks,
                                 onSelectWaveTheme = viewModel::selectWaveTheme,
                                 onToggleShuffle = viewModel::toggleShuffle,
@@ -192,45 +198,66 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                                 modifier = Modifier.weight(1f)
                             )
 
+                            val isSecondaryWide = playerState.rightViewMode != RightViewMode.PLAYLIST
                             Column(
                                 modifier = Modifier
                                     .weight(1.25f)
                                     .heightIn(
-                                        min = if (playerState.rightViewMode == RightViewMode.CHAT) 480.dp else 440.dp,
-                                        max = if (playerState.rightViewMode == RightViewMode.CHAT) 640.dp else 600.dp
+                                        min = if (isSecondaryWide) 480.dp else 440.dp,
+                                        max = if (isSecondaryWide) 640.dp else 600.dp
                                     ),
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                if (playerState.rightViewMode == RightViewMode.CHAT) {
-                                    ChatPanel(
-                                        chatState = chatState,
-                                        waveTheme = playerState.waveTheme,
-                                        modeStatusText = playerState.modeStatusText,
-                                        onSwitchRoom = viewModel::switchRoom,
-                                        onSendMessage = viewModel::sendTextMessage,
-                                        onSendImageUrl = viewModel::sendImageMessage,
-                                        onSendBuzz = viewModel::sendBuzz,
-                                        onToggleBold = viewModel::toggleBold,
-                                        onToggleItalic = viewModel::toggleItalic,
-                                        onToggleUnderline = viewModel::toggleUnderline,
-                                        onPickColor = viewModel::pickChatColor,
-                                        onToggleEmojiBox = viewModel::toggleEmojiBox,
-                                        onToggleMembersDrawer = viewModel::toggleMembersDrawer,
-                                        onSetSoundEnabled = viewModel::setSoundEnabled,
-                                        onClearChat = viewModel::clearCurrentRoomChat,
-                                        onStartPm = viewModel::startPm,
-                                        onExitPm = viewModel::exitPm,
-                                        onSaveProfile = viewModel::saveProfile,
-                                        onModAction = viewModel::performModAction,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                } else {
-                                    PlaylistPanel(
-                                        state = playerState,
-                                        onSelectSong = viewModel::selectSong,
-                                        onRetryOnline = viewModel::retrySoundCloudLoad,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                when (playerState.rightViewMode) {
+                                    RightViewMode.CHAT -> {
+                                        ChatPanel(
+                                            chatState = chatState,
+                                            waveTheme = playerState.waveTheme,
+                                            modeStatusText = playerState.modeStatusText,
+                                            onSwitchRoom = viewModel::switchRoom,
+                                            onSendMessage = viewModel::sendTextMessage,
+                                            onSendImageUrl = viewModel::sendImageMessage,
+                                            onSendBuzz = viewModel::sendBuzz,
+                                            onToggleBold = viewModel::toggleBold,
+                                            onToggleItalic = viewModel::toggleItalic,
+                                            onToggleUnderline = viewModel::toggleUnderline,
+                                            onPickColor = viewModel::pickChatColor,
+                                            onToggleEmojiBox = viewModel::toggleEmojiBox,
+                                            onToggleMembersDrawer = viewModel::toggleMembersDrawer,
+                                            onSetSoundEnabled = viewModel::setSoundEnabled,
+                                            onClearChat = viewModel::clearCurrentRoomChat,
+                                            onStartPm = viewModel::startPm,
+                                            onExitPm = viewModel::exitPm,
+                                            onSaveProfile = viewModel::saveProfile,
+                                            onModAction = viewModel::performModAction,
+                                            onChallengeCaro = viewModel::challengeUserToCaro,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    RightViewMode.GAME -> {
+                                        CaroGamePanel(
+                                            caroState = caroState,
+                                            chatState = chatState,
+                                            onSelectTab = viewModel::selectCaroTab,
+                                            onToggleZoom = viewModel::toggleCaroZoom,
+                                            onLeaveGame = viewModel::leaveCaroGame,
+                                            onResetRound = viewModel::resetCaroRound,
+                                            onBoardTap = viewModel::makeCaroMove,
+                                            onChallengeUser = viewModel::challengeUserToCaro,
+                                            onRefreshLeaderboard = viewModel::refreshCaroLeaderboard,
+                                            onSendMiniChat = viewModel::sendQuickChatMessage,
+                                            onOpenFullChat = viewModel::openChatView,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    RightViewMode.PLAYLIST -> {
+                                        PlaylistPanel(
+                                            state = playerState,
+                                            onSelectSong = viewModel::selectSong,
+                                            onRetryOnline = viewModel::retrySoundCloudLoad,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -243,12 +270,12 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                                 )
                             }
                         }
-                    } else if (isMobileChat) {
+                    } else if (isMobileSecondary) {
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            com.example.ui.components.SourceActionPills(
+                            SourceActionPills(
                                 state = playerState,
                                 onSelectOnline = viewModel::selectOnlineMode,
                                 onClickOffline = {
@@ -257,38 +284,57 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                                     }
                                 },
                                 onToggleChat = viewModel::toggleChatView,
+                                onToggleGame = viewModel::toggleGameView,
                                 onClearOfflineConfirmed = viewModel::clearSavedOfflineTracks
                             )
 
-                            com.example.ui.components.CompactMiniPlayerBar(
+                            CompactMiniPlayerBar(
                                 state = playerState,
                                 onTogglePlayPause = viewModel::togglePlayPause,
                                 onNext = viewModel::playNext,
                                 onReturnToPlayer = viewModel::closeChatView
                             )
 
-                            ChatPanel(
-                                chatState = chatState,
-                                waveTheme = playerState.waveTheme,
-                                modeStatusText = playerState.modeStatusText,
-                                onSwitchRoom = viewModel::switchRoom,
-                                onSendMessage = viewModel::sendTextMessage,
-                                onSendImageUrl = viewModel::sendImageMessage,
-                                onSendBuzz = viewModel::sendBuzz,
-                                onToggleBold = viewModel::toggleBold,
-                                onToggleItalic = viewModel::toggleItalic,
-                                onToggleUnderline = viewModel::toggleUnderline,
-                                onPickColor = viewModel::pickChatColor,
-                                onToggleEmojiBox = viewModel::toggleEmojiBox,
-                                onToggleMembersDrawer = viewModel::toggleMembersDrawer,
-                                onSetSoundEnabled = viewModel::setSoundEnabled,
-                                onClearChat = viewModel::clearCurrentRoomChat,
-                                onStartPm = viewModel::startPm,
-                                onExitPm = viewModel::exitPm,
-                                onSaveProfile = viewModel::saveProfile,
-                                onModAction = viewModel::performModAction,
-                                modifier = Modifier.weight(1f)
-                            )
+                            if (playerState.rightViewMode == RightViewMode.GAME) {
+                                CaroGamePanel(
+                                    caroState = caroState,
+                                    chatState = chatState,
+                                    onSelectTab = viewModel::selectCaroTab,
+                                    onToggleZoom = viewModel::toggleCaroZoom,
+                                    onLeaveGame = viewModel::leaveCaroGame,
+                                    onResetRound = viewModel::resetCaroRound,
+                                    onBoardTap = viewModel::makeCaroMove,
+                                    onChallengeUser = viewModel::challengeUserToCaro,
+                                    onRefreshLeaderboard = viewModel::refreshCaroLeaderboard,
+                                    onSendMiniChat = viewModel::sendQuickChatMessage,
+                                    onOpenFullChat = viewModel::openChatView,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                ChatPanel(
+                                    chatState = chatState,
+                                    waveTheme = playerState.waveTheme,
+                                    modeStatusText = playerState.modeStatusText,
+                                    onSwitchRoom = viewModel::switchRoom,
+                                    onSendMessage = viewModel::sendTextMessage,
+                                    onSendImageUrl = viewModel::sendImageMessage,
+                                    onSendBuzz = viewModel::sendBuzz,
+                                    onToggleBold = viewModel::toggleBold,
+                                    onToggleItalic = viewModel::toggleItalic,
+                                    onToggleUnderline = viewModel::toggleUnderline,
+                                    onPickColor = viewModel::pickChatColor,
+                                    onToggleEmojiBox = viewModel::toggleEmojiBox,
+                                    onToggleMembersDrawer = viewModel::toggleMembersDrawer,
+                                    onSetSoundEnabled = viewModel::setSoundEnabled,
+                                    onClearChat = viewModel::clearCurrentRoomChat,
+                                    onStartPm = viewModel::startPm,
+                                    onExitPm = viewModel::exitPm,
+                                    onSaveProfile = viewModel::saveProfile,
+                                    onModAction = viewModel::performModAction,
+                                    onChallengeCaro = viewModel::challengeUserToCaro,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     } else {
                         Column(
@@ -305,6 +351,7 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                                     }
                                 },
                                 onToggleChat = viewModel::toggleChatView,
+                                onToggleGame = viewModel::toggleGameView,
                                 onClearOfflineConfirmed = viewModel::clearSavedOfflineTracks,
                                 onSelectWaveTheme = viewModel::selectWaveTheme,
                                 onToggleShuffle = viewModel::toggleShuffle,
@@ -332,9 +379,18 @@ fun Chai65RootScreen(viewModel: MainViewModel = viewModel()) {
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (isMobileChat) 6.dp else 10.dp))
+                Spacer(modifier = Modifier.height(if (isMobileSecondary) 6.dp else 10.dp))
                 BottomTicker()
             }
+        }
+
+        // Incoming Caro Invite Modal
+        caroState.pendingInvite?.let { invite ->
+            CaroInviteDialog(
+                invite = invite,
+                onAccept = viewModel::acceptCaroInvite,
+                onDecline = viewModel::declineCaroInvite
+            )
         }
 
         // Toast Overlay
